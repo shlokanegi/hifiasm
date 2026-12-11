@@ -81,6 +81,7 @@ static ko_longopt_t long_options[] = {
     { "ul-m",     ko_required_argument, 363},
     { "rl-cut",     ko_required_argument, 364},
     { "sc-cut",     ko_required_argument, 365},
+    { "ovlp-cap",     ko_required_argument, 366},
     // { "path-round",     ko_required_argument, 348},
 	{ 0, 0, 0 }
 };
@@ -109,6 +110,9 @@ void Print_H(hifiasm_opt_t* asm_opt)
 	fprintf(stderr, "    -f INT       number of bits for bloom filter; 0 to disable [%d]\n", asm_opt->bf_shift);
 	fprintf(stderr, "    -D FLOAT     drop k-mers occurring >FLOAT*coverage times [%.1f]\n", asm_opt->high_factor);
 	fprintf(stderr, "    -N INT       consider up to max(-D*coverage,-N) overlaps for each oriented read [%d]\n", asm_opt->max_n_chain);
+    fprintf(stderr, "    --ovlp-cap   FLOAT\n");
+    fprintf(stderr, "                 consider up to max(FLOAT*coverage,-N) overlaps for each oriented read in\n");
+    fprintf(stderr, "                 read correction and overlap finding; -D then only drops k-mers [same as -D]\n");
     fprintf(stderr, "    -r INT       round of correction [%d]\n", asm_opt->number_of_round);
     fprintf(stderr, "    -z INT       length of adapters that should be removed [%d]\n", asm_opt->adapterLen);
     fprintf(stderr, "    --max-kocc   INT\n");
@@ -269,6 +273,7 @@ void init_opt(hifiasm_opt_t* asm_opt)
 	asm_opt->bf_shift = 37;
 	asm_opt->max_kmer_cnt = 2000;
 	asm_opt->high_factor = 5.0;
+	asm_opt->ovlp_cap = -1.0;
 	asm_opt->max_ov_diff_ec = 0.04;
 	asm_opt->max_ov_diff_final = 0.03;
 	asm_opt->hom_cov = 20;
@@ -410,10 +415,16 @@ void ha_opt_reset_to_round(hifiasm_opt_t* asm_opt, int round)
 
 void ha_opt_update_cov(hifiasm_opt_t *opt, int hom_cov)
 {
-	int max_n_chain = (int)(hom_cov * opt->high_factor + .499);
+	// --ovlp-cap sets the overlap cap apart from -D, which then sets only the k-mer cutoff. Each read keeps its
+	// overlaps sharing the most seeds, so a lower cap drops the weakest ones, which in repeats come mostly from
+	// the reads of other copies.
+	double cap_factor = opt->ovlp_cap > 0 ? opt->ovlp_cap : opt->high_factor;
+	int max_n_chain = (int)(hom_cov * cap_factor + .499);
 	opt->hom_cov = hom_cov;
 	if (opt->max_n_chain < max_n_chain)
 		opt->max_n_chain = max_n_chain;
+	if (opt->ovlp_cap > 0)
+		fprintf(stderr, "[M::%s] --ovlp-cap: overlaps capped at %g*coverage; k-mers dropped above %g*coverage\n", __func__, opt->ovlp_cap, opt->high_factor);
 	fprintf(stderr, "[M::%s] updated max_n_chain to %d\n", __func__, opt->max_n_chain);
 }
 
@@ -731,6 +742,12 @@ int check_option(hifiasm_opt_t* asm_opt)
         return 0;
     }
 
+    if(asm_opt->ovlp_cap != -1.0 && !(asm_opt->ovlp_cap > 0))
+    {
+        fprintf(stderr, "[ERROR] [--ovlp-cap] must > 0\n");
+        return 0;
+    }
+
     if(asm_opt->ul_mod != 0 && asm_opt->ul_mod != 1) {
         fprintf(stderr, "[ERROR] must be 0 or 1 (--ul-m)\n");
         return 0;
@@ -1003,6 +1020,8 @@ int CommandLine_process(int argc, char *argv[], hifiasm_opt_t* asm_opt)
             asm_opt->rl_cut = atol(opt.arg);
         } else if (c == 365) {
             asm_opt->sc_cut = atol(opt.arg);
+        } else if (c == 366) {
+            asm_opt->ovlp_cap = atof(opt.arg);
         } else if (c == 'l') {   ///0: disable purge_dup; 1: purge containment; 2: purge overlap
             asm_opt->purge_level_primary = asm_opt->purge_level_trio = atoi(opt.arg);
         }
