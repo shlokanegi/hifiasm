@@ -62,7 +62,7 @@ typedef struct {
 	int bf_shift;
 	int max_kmer_cnt;
 	double high_factor; // coverage cutoff set to high_factor*hom_cov
-	double ovlp_cap; // overlap cap set to ovlp_cap*hom_cov in read correction and overlap finding; <= 0: high_factor*hom_cov
+	double ovlp_cap; // overlap cap set to ovlp_cap*hom_cov in read correction and overlap finding (3.5 unless given); 0: high_factor*hom_cov
 	double max_ov_diff_ec;
 	double max_ov_diff_final;
 	int hom_cov;

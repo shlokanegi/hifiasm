@@ -109,10 +109,10 @@ void Print_H(hifiasm_opt_t* asm_opt)
 	fprintf(stderr, "    -w INT       minimizer window size [%d]\n", asm_opt->mz_win);
 	fprintf(stderr, "    -f INT       number of bits for bloom filter; 0 to disable [%d]\n", asm_opt->bf_shift);
 	fprintf(stderr, "    -D FLOAT     drop k-mers occurring >FLOAT*coverage times [%.1f]\n", asm_opt->high_factor);
-	fprintf(stderr, "    -N INT       consider up to max(-D*coverage,-N) overlaps for each oriented read [%d]\n", asm_opt->max_n_chain);
+	fprintf(stderr, "    -N INT       consider up to max(--ovlp-cap*coverage,-N) overlaps for each oriented read [%d]\n", asm_opt->max_n_chain);
     fprintf(stderr, "    --ovlp-cap   FLOAT\n");
     fprintf(stderr, "                 consider up to max(FLOAT*coverage,-N) overlaps for each oriented read in\n");
-    fprintf(stderr, "                 read correction and overlap finding; -D then only drops k-mers [same as -D]\n");
+    fprintf(stderr, "                 read correction and overlap finding, while -D only drops k-mers; 0 uses -D [%.1f]\n", asm_opt->ovlp_cap);
     fprintf(stderr, "    -r INT       round of correction [%d]\n", asm_opt->number_of_round);
     fprintf(stderr, "    -z INT       length of adapters that should be removed [%d]\n", asm_opt->adapterLen);
     fprintf(stderr, "    --max-kocc   INT\n");
@@ -273,7 +273,7 @@ void init_opt(hifiasm_opt_t* asm_opt)
 	asm_opt->bf_shift = 37;
 	asm_opt->max_kmer_cnt = 2000;
 	asm_opt->high_factor = 5.0;
-	asm_opt->ovlp_cap = -1.0;
+	asm_opt->ovlp_cap = 3.5;
 	asm_opt->max_ov_diff_ec = 0.04;
 	asm_opt->max_ov_diff_final = 0.03;
 	asm_opt->hom_cov = 20;
@@ -415,7 +415,8 @@ void ha_opt_reset_to_round(hifiasm_opt_t* asm_opt, int round)
 
 void ha_opt_update_cov(hifiasm_opt_t *opt, int hom_cov)
 {
-	// --ovlp-cap sets the overlap cap apart from -D, which then sets only the k-mer cutoff. Each read keeps its
+	// --ovlp-cap (3.5 unless given; 0 leaves the cap to -D, as in hifiasm) sets the overlap cap apart from -D, which
+	// then sets only the k-mer cutoff. Each read keeps its
 	// overlaps sharing the most seeds, so a lower cap drops the weakest ones, which in repeats come mostly from
 	// the reads of other copies.
 	double cap_factor = opt->ovlp_cap > 0 ? opt->ovlp_cap : opt->high_factor;
@@ -742,9 +743,9 @@ int check_option(hifiasm_opt_t* asm_opt)
         return 0;
     }
 
-    if(asm_opt->ovlp_cap != -1.0 && !(asm_opt->ovlp_cap > 0))
+    if(!(asm_opt->ovlp_cap >= 0))
     {
-        fprintf(stderr, "[ERROR] [--ovlp-cap] must > 0\n");
+        fprintf(stderr, "[ERROR] [--ovlp-cap] must >= 0\n");
         return 0;
     }
 
